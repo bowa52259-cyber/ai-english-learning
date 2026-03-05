@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 空中英語學習系統</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg-color); margin: 0; padding: 20px; font-size: 18px; /* enlarge base font */ }
+        
+        /* container for widescreen layout */
+        .container { max-width: 1920px; margin: auto; background: var(--card-bg); padding: 40px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        
+        /* enlarge headings and inputs for readability */
+        
+        /* 頁籤樣式 */
+        .tabs { display: flex; border-bottom: 2px solid #ddd; margin-top: 20px; gap: 10px; overflow-x: auto; }
+        .tab-btn { 
+            padding: 12px 20px; border: none; background: none; cursor: pointer; 
+            font-size: 16px; font-weight: bold; color: #666; transition: 0.3s;
+            border-bottom: 3px solid transparent; white-space: nowrap;
+        }
+        .tab-btn.active { color: var(--primary-color); border-bottom: 3px solid var(--primary-color); }
+        .tab-content { display: none; padding: 30px; line-height: 1.8; background: #ffffff; border-radius: 0 0 8px 8px; min-height: 300px; white-space: pre-line; font-size: 1.1rem; color: #333; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        
+        /* content cards look */
+        .tab-content p { margin-bottom: 1rem; }
+        .tab-content ul { margin-left: 1.2rem; margin-bottom: 1rem; }
+        .tab-content li { margin-bottom: 0.5rem; }
+        .tab-content h2, .tab-content h3, .tab-content h4 { color: var(--primary-color); margin-top: 1.5rem; }
+        .tab-content .section { margin-bottom: 2rem; }
+
+        .tab-content.active { display: block; }
+
+        /* 按鈕與輸入框 */
+        .input-group { border: 1px solid #eee; padding: 15px; border-radius: 10px; margin-bottom: 15px; }
+        button { background: var(--primary-color); color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; width: 100%; margin-top: 10px; }
+        input { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; }
+        .loading { color: #e67e22; font-weight: bold; text-align: center; display: none; margin: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎓 AI 英語學習分頁系統</h1>
+
+    <div class="input-group">
+        <h3>📸 圖片解析</h3>
+        <p style="font-size: 14px; color: #666; margin: 5px 0;">支援多張圖片上傳：按住 Ctrl 鍵同時點擊選擇多個檔案</p>
+        <input type="file" id="image" accept="image/*" multiple onchange="showSelectedFiles()">
+        <div id="file-count" style="font-size: 14px; color: #666; margin: 5px 0;"></div>
+        <div style="display: flex; gap: 10px;">
+            <button type="button" onclick="uploadImage()" style="flex: 1;">上傳並解析課文</button>
+            <button type="button" onclick="clearFiles()" style="flex: 1; background: #95a5a6;">清除選擇</button>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <h3>📺 影片摘要</h3>
+        <input type="text" id="yt_url" placeholder="輸入 YouTube 網址...">
+        <button type="button" onclick="summarizeYT()" style="background:#c4302b;">產生影片重點</button>
+    </div>
+
+    <!-- 下載按鈕 -->
+    <div class="input-group">
+        <button type="button" onclick="downloadPage()" style="background:#27ae60;">📄 下載 HTML</button>
+    </div>
+
+    <!-- 處理訊息顯示 -->
+    <div id="status" class="loading">AI 老師正在處理中...</div>
+
+    <!-- 導覽分頁按鈕 -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab(event, 'tab-all')">全部內容</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-vocab')">重點單字</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-grammar')">文法解析</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-quiz')">隨堂測驗</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-yt')">YouTube 摘要</button>
+    </div>
+
+    <div id="tab-all" class="tab-content active">等待解析資料...</div>
+    <div id="tab-vocab" class="tab-content">尚未有單字資料</div>
+    <div id="tab-grammar" class="tab-content">尚未有文法資料</div>
+    <div id="tab-quiz" class="tab-content">尚未有測驗資料</div>
+    <div id="tab-yt" class="tab-content">尚未有影片摘要資料</div>
+</div>
+
+<script>
+    // 頁籤切換邏輯
+    function openTab(evt, tabName) {
+        let contents = document.getElementsByClassName("tab-content");
+        for (let i = 0; i < contents.length; i++) contents[i].style.display = "none";
+        
+        let buttons = document.getElementsByClassName("tab-btn");
+        for (let i = 0; i < buttons.length; i++) buttons[i].classList.remove("active");
+
+        document.getElementById(tabName).style.display = "block";
+        evt.currentTarget.classList.add("active");
+    }
+
+    // 清除選擇的檔案
+    function clearFiles() {
+        document.getElementById("image").value = "";
+        document.getElementById("file-count").innerText = "";
+    }
+
+    async function uploadImage() {
+        alert('uploadImage triggered');
+        console.log('uploadImage called');
+        let files = document.getElementById("image").files;
+        console.log('files object', files);
+        if(files.length === 0) return alert("請選擇至少一張圖片");
+        alert('selected files: ' + Array.from(files).map(f => f.name).join(', '));
+        toggleLoading(true);
+
+        try {
+            let fd = new FormData();
+            for(let file of files) {
+                fd.append("image", file);
+            }
+            console.log("sending formData", fd);
+            alert('about to fetch');
+
+            console.log('about to fetch /analyze');
+            let res = await fetch("/analyze", { method: "POST", body: fd });
+            alert('fetch returned ' + res.status);
+            console.log("fetch returned", res.status);
+            if (!res.ok) {
+                let errText = await res.text();
+                throw new Error(`Server 回傳錯誤: ${errText}`);
+            }
+            let data = await res.json();
+            console.log("received data", data);
+
+            document.getElementById("tab-all").innerText = data.analysis;
+            distributeContent(data.analysis);
+        } catch (err) {
+            console.error("uploadImage error", err);
+            alert("解析失敗: " + err.message);
+        } finally {
+            toggleLoading(false);
+        }
+    }
+
+    async function summarizeYT() {
+        console.log('summarizeYT called');
+        let url = document.getElementById("yt_url").value;
+        if(!url) return alert("請輸入網址");
+        toggleLoading(true);
+
+        let res = await fetch("/summarize_yt", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({url: url})
+        });
+        let data = await res.json();
+        document.getElementById("tab-yt").innerText = data.summary || data.error;
+        
+        // 自動切換到 YouTube 分頁
+        document.querySelector('[onclick*="tab-yt"]').click();
+        toggleLoading(false);
+    }
+
+    function distributeContent(fullText) {
+        const sections = fullText.split("##");
+        sections.forEach(sec => {
+            if(sec.includes("重點單字")) document.getElementById("tab-vocab").innerHTML = formatContent(sec);
+            if(sec.includes("文法")) document.getElementById("tab-grammar").innerHTML = formatContent(sec);
+            if(sec.includes("測驗") || sec.includes("練習")) document.getElementById("tab-quiz").innerHTML = formatContent(sec);
+        });
+    }
+
+    function formatContent(txt) {
+        // basic markdown-like formatting
+        let html = txt
+            .replace(/\n## (.+)/g, '<h2>$1</h2>')
+            .replace(/\n\d+\./g, '<br>')
+            .replace(/\n/g, '<p>')
+            ;
+        // wrap paragraphs
+        html = html.split('<p>').map(s => s.trim()).filter(Boolean).map(s => '<p>'+s+'</p>').join('');
+        return html;
+    }
+
+    function toggleLoading(show) {
+        document.getElementById("status").style.display = show ? "block" : "none";
+    }
+
+    // 產生並下載當前 HTML 頁面
+    function downloadPage() {
+        // 取得整個文件
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'lesson.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+    // ensure script is running
+    console.log('page script loaded');
+</script>
+
+</body>
+</html>

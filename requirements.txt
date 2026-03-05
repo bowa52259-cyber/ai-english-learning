@@ -1,0 +1,7 @@
+flask
+google-generativeai
+pillow
+pytesseract
+youtube-transcript-api
+python-dotenv
+gunicorn
